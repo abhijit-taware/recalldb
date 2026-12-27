@@ -9,7 +9,23 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run default SQLite test suite
+        run: cargo test --all-targets
+
+      - name: Check server and postgres feature builds
+        run: |
+          cargo check --features server --all-targets
+          cargo check --no-default-features --features postgres,server --all-targets
+
   build:
+    needs: test
     strategy:
       matrix:
         include:
