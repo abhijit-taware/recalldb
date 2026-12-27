@@ -1,0 +1,62 @@
+[package]
+name = "recalldb"
+version = "0.2.0"
+edition = "2021"
+description = "Embedded cross-session LLM memory engine for Rust chatbots with zero-setup SQLite default, optional PostgreSQL + pgvector, REST API, and MCP server"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/abhijit-taware/recalldb"
+keywords = ["llm", "memory", "rag", "knowledge-graph", "sqlite"]
+categories = ["database", "asynchronous"]
+exclude = ["*.sqlite", "*.sqlite-wal", "*.sqlite-shm", ".env", ".github/"]
+
+[features]
+default = ["sqlite"]
+sqlite = ["sqlx/sqlite"]
+postgres = ["sqlx/postgres", "dep:pgvector"]
+server = ["dep:axum", "dep:tower-http"]
+
+[[bin]]
+name = "recalldb"
+path = "src/bin/recalldb.rs"
+required-features = ["server"]
+
+[[example]]
+name = "chatbot_integration"
+path = "examples/chatbot_integration.rs"
+required-features = ["sqlite"]
+
+[[test]]
+name = "sqlite_e2e"
+path = "tests/sqlite_e2e.rs"
+required-features = ["sqlite"]
+
+[dependencies]
+async-trait = "0.1"
+axum = { version = "0.8", optional = true }
+chrono = { version = "0.4", features = ["serde"] }
+hex = "0.4"
+once_cell = "1"
+pgvector = { version = "0.4", features = ["sqlx"], optional = true }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "tls-rustls",
+    "uuid",
+    "chrono",
+    "json",
+    "macros",
+    "migrate",
+] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-std", "io-util", "signal"] }
+tower-http = { version = "0.6", features = ["cors"], optional = true }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "test-util"] }
