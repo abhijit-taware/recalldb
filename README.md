@@ -21,7 +21,7 @@
   <a href="#-integrate-into-your-chatbot"><strong>Integration</strong></a> ·
   <a href="#-standalone-service"><strong>REST &amp; MCP</strong></a> ·
   <a href="#-docker--postgres"><strong>Docker</strong></a> ·
-  <a href="#-release--development"><strong>Release</strong></a>
+  <a href="#-development"><strong>Development</strong></a>
 </p>
 
 </div>
@@ -291,7 +291,7 @@ docker run -p 8765:8765 -e DATABASE_URL="postgres://user:pass@host:5432/recalldb
 
 ---
 
-## 📦 Release & Development
+## 🧪 Development
 
 ```powershell
 # Run default SQLite unit + live E2E tests
@@ -301,12 +301,9 @@ cargo test --all-targets
 cargo check --features server --all-targets
 cargo check --no-default-features --features postgres,server --all-targets
 
-# Run runnable example
+# Run the runnable example
 cargo run --example chatbot_integration
 ```
-
-> [!IMPORTANT]
-> **Publishing checklist:** Replace `your-username` in `Cargo.toml` before publishing to `crates.io` (`cargo publish --dry-run` → `cargo publish`). Push a `v*` tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to trigger `.github/workflows/release.yml`, which gates on tests before uploading Windows, Linux, and macOS binaries.
 
 ---
 
