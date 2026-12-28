@@ -1,6 +1,6 @@
 [package]
 name = "recalldb"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Embedded cross-session LLM memory engine for Rust chatbots with zero-setup SQLite default, optional PostgreSQL + pgvector, REST API, and MCP server"
 license = "MIT"
