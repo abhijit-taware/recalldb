@@ -2,7 +2,7 @@ use crate::error::{MemError, Result};
 use crate::store::MemoryStore;
 use crate::types::{
     normalize_entity_name, Chunk, Citation, CompileJob, Entity, Episode, Fact, GraphEdge,
-    MemoryBlock, MemoryScope, NewEpisode,
+    MemoryBlock, MemoryScope, MemoryStats, NewEpisode,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -1086,6 +1086,120 @@ impl MemoryStore for PgStore {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // Explorer / listing helpers
+    // -----------------------------------------------------------------------
+
+    async fn list_episodes(
+        &self,
+        scope: &MemoryScope,
+        session_id: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<Episode>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, tenant_id, user_id, session_id, agent_id, role, content, local_only,
+                   sensitivity, metadata, created_at
+            FROM episodes
+            WHERE tenant_id = $1 AND user_id = $2
+              AND ($3::text IS NULL OR session_id = $3)
+            ORDER BY created_at DESC, id ASC
+            LIMIT $4
+            "#,
+        )
+        .bind(&scope.tenant_id)
+        .bind(&scope.user_id)
+        .bind(session_id)
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.iter().map(map_episode).collect())
+    }
+
+    async fn list_facts(
+        &self,
+        scope: &MemoryScope,
+        include_history: bool,
+        limit: i64,
+    ) -> Result<Vec<Fact>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT f.id, f.tenant_id, f.user_id, f.source_id, f.target_id,
+                   se.name AS source_name, te.name AS target_name,
+                   f.relation, f.fact_text, f.confidence, f.source_trust,
+                   f.local_only, f.sensitivity, f.source_episodes,
+                   f.valid_at, f.invalid_at, f.created_at, f.expired_at
+            FROM facts f
+            JOIN entities se ON se.id = f.source_id
+            JOIN entities te ON te.id = f.target_id
+            WHERE f.tenant_id = $1 AND f.user_id = $2
+              AND ($3::boolean = TRUE OR f.expired_at IS NULL)
+            ORDER BY f.created_at DESC, f.id ASC
+            LIMIT $4
+            "#,
+        )
+        .bind(&scope.tenant_id)
+        .bind(&scope.user_id)
+        .bind(include_history)
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.iter().map(map_fact).collect())
+    }
+
+    async fn list_entities(&self, scope: &MemoryScope, limit: i64) -> Result<Vec<Entity>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, tenant_id, user_id, name, normalized_name, entity_type, summary,
+                   local_only, created_at, updated_at
+            FROM entities
+            WHERE tenant_id = $1 AND user_id = $2
+            ORDER BY updated_at DESC, name ASC
+            LIMIT $3
+            "#,
+        )
+        .bind(&scope.tenant_id)
+        .bind(&scope.user_id)
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.iter().map(map_entity).collect())
+    }
+
+    async fn get_stats(&self, scope: &MemoryScope) -> Result<MemoryStats> {
+        let row = sqlx::query(
+            r#"
+            SELECT
+                (SELECT COUNT(*) FROM episodes WHERE tenant_id = $1 AND user_id = $2) AS episodes,
+                (SELECT COUNT(*) FROM entities WHERE tenant_id = $1 AND user_id = $2) AS entities,
+                (SELECT COUNT(*) FROM facts WHERE tenant_id = $1 AND user_id = $2 AND expired_at IS NULL) AS active_facts,
+                (SELECT COUNT(*) FROM facts WHERE tenant_id = $1 AND user_id = $2 AND expired_at IS NOT NULL) AS expired_facts,
+                (SELECT COUNT(*) FROM memory_blocks WHERE tenant_id = $1 AND user_id = $2) AS memory_blocks,
+                (SELECT COUNT(*) FROM chunks WHERE tenant_id = $1 AND user_id = $2) AS chunks,
+                (SELECT COUNT(*) FROM context_snapshots WHERE tenant_id = $1 AND user_id = $2) AS snapshots,
+                (SELECT COUNT(*) FROM compile_jobs WHERE tenant_id = $1 AND user_id = $2 AND status = 'pending') AS pending_jobs
+            "#,
+        )
+        .bind(&scope.tenant_id)
+        .bind(&scope.user_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(MemoryStats {
+            episodes: row.get("episodes"),
+            entities: row.get("entities"),
+            active_facts: row.get("active_facts"),
+            expired_facts: row.get("expired_facts"),
+            memory_blocks: row.get("memory_blocks"),
+            chunks: row.get("chunks"),
+            snapshots: row.get("snapshots"),
+            pending_jobs: row.get("pending_jobs"),
+        })
     }
 
     // -----------------------------------------------------------------------

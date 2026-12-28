@@ -4,24 +4,26 @@
 
 <p>
   <strong><em>Zero-setup cross-session LLM memory engine in Rust</em></strong><br/>
-  <sub>Bi-temporal knowledge graph · Hybrid vector + FTS5 search · REST API · MCP server</sub>
+  <sub>Bi-temporal knowledge graph · Hybrid vector + FTS5 search · Built-in Memory Explorer UI · REST API · MCP server</sub>
 </p>
 
 <p>
   <img src="https://img.shields.io/badge/Rust-2021_Edition-orange?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/SQLite-Bundled_FTS5-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
   <img src="https://img.shields.io/badge/PostgreSQL-pgvector_Optional-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-  <img src="https://img.shields.io/badge/MCP-Stdio_Server-7C3AED?style=for-the-badge" alt="MCP" />
+  <img src="https://img.shields.io/badge/MCP-Stdio_2024--11--05-7C3AED?style=for-the-badge" alt="MCP" />
   <img src="https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge" alt="MIT License" />
 </p>
 
 <p>
   <a href="#-why-recalldb"><strong>Why?</strong></a> ·
   <a href="#-architecture"><strong>Architecture</strong></a> ·
-  <a href="#-integrate-into-your-chatbot"><strong>Integration</strong></a> ·
-  <a href="#-standalone-service"><strong>REST &amp; MCP</strong></a> ·
-  <a href="#-docker--postgres"><strong>Docker</strong></a> ·
-  <a href="#-development"><strong>Development</strong></a>
+  <a href="#-setup--how-to-run"><strong>Setup &amp; Run</strong></a> ·
+  <a href="#-memory-explorer-dashboard"><strong>Dashboard</strong></a> ·
+  <a href="#-rest-api-reference"><strong>REST API</strong></a> ·
+  <a href="#-integrate-into-your-chatbot"><strong>Chatbot Integration</strong></a> ·
+  <a href="#-mcp-server"><strong>MCP</strong></a> ·
+  <a href="#-configuration"><strong>Config</strong></a>
 </p>
 
 </div>
@@ -29,8 +31,8 @@
 ---
 
 > ### **Every chat session shouldn't start from zero.**
-> **`recalldb`** gives your local or cloud LLM chatbots a **persistent, auditable brain** — shipping as a **single embedded Rust crate** with bundled SQLite (`./recalldb.sqlite`), *or* as a **standalone REST + MCP server binary**.
-> No Docker, no external database, and no extra DLLs required.
+> **`recalldb`** gives local and cloud LLM chatbots a **persistent, auditable memory backbone** — shipping either as an **embedded Rust crate** backed by bundled SQLite (`./recalldb.sqlite`), or as a **standalone binary** with a **REST API**, **built-in browser dashboard**, and **stdio MCP server**.
+> No external database, no Docker, and no extra DLLs required for the default setup.
 
 ---
 
@@ -40,31 +42,31 @@
   <tr>
     <td width="50%">
       <h3>⚡ Zero-Install Default</h3>
-      Ships with <strong>bundled SQLite + FTS5</strong> and pure-Rust cosine vector search. One executable, one <code>.sqlite</code> file — ready to ship anywhere.
+      Ships with <strong>bundled SQLite + FTS5</strong> (WAL mode), pure-Rust cosine vector search, and pure-Rust trigram fuzzy matching. One executable, one <code>.sqlite</code> file.
     </td>
     <td width="50%">
       <h3>🕸️ Bi-Temporal Knowledge Graph</h3>
-      Facts are <strong>soft-invalidated, never overwritten</strong>. Track <code>valid_at</code>, <code>invalid_at</code>, <code>created_at</code>, and <code>expired_at</code> for full timeline &amp; <code>as_of</code> queries.
+      Facts are <strong>soft-invalidated, never overwritten</strong>. Tracks <code>valid_at</code>, <code>invalid_at</code>, <code>created_at</code>, and <code>expired_at</code> so both current and <code>as_of</code> historical queries work cleanly.
     </td>
   </tr>
   <tr>
     <td width="50%">
       <h3>🔒 Local-First Privacy Routing</h3>
-      Automatic local <strong>PII / financial / secret tagging</strong> and redaction. Flag turns as <code>local_only</code> so sensitive context never reaches cloud LLMs.
+      Local regex detection tags <code>pii</code>, <code>financial</code>, and <code>secret</code> content automatically. Marking data <code>local_only</code> keeps it out of cloud LLM context bundles and cloud extraction.
     </td>
     <td width="50%">
-      <h3>🔌 Works With Any LLM</h3>
-      Compatible with <strong>Ollama</strong>, <strong>llama-server</strong>, <strong>LM Studio</strong>, <strong>vLLM</strong>, <strong>OpenAI</strong>, <strong>Groq</strong>, and any OpenAI-compatible API.
+      <h3>🖥️ Built-In Memory Explorer UI</h3>
+      Open <code>http://127.0.0.1:8765/</code> to inspect your knowledge graph, filter/add/forget facts, browse episodes, edit profile blocks, and simulate context bundles — <strong>100% offline</strong>.
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <h3>🧩 Dual-Mode Access</h3>
-      Passive <strong>token-bounded context injection</strong> (works even on small local models) <em>plus</em> <strong>5 active LLM tools</strong> ready for tool-calling &amp; MCP clients.
+      <h3>🧩 Dual-Mode LLM Access</h3>
+      Passive <strong>token-bounded context injection</strong> (works even with small local models) <em>plus</em> <strong>5 active tools</strong> for tool-calling models and MCP clients.
     </td>
     <td width="50%">
       <h3>🛡️ Deterministic &amp; Auditable</h3>
-      Every assembled context bundle is hashed with <strong>SHA-256</strong> and saved to <code>context_snapshots</code> with full provenance citations.
+      Every assembled context bundle is ranked with <strong>Reciprocal Rank Fusion (RRF)</strong>, hashed with <strong>SHA-256</strong>, and persisted to <code>context_snapshots</code> with citations.
     </td>
   </tr>
 </table>
@@ -75,41 +77,209 @@
 
 ```mermaid
 flowchart TD
-    A["💬 Chat Turn / Docs / Code"] --> B["📝 Append-Only Episodes\n(auto PII & secret tagging)"]
-    B --> C["⚙️ Async Graph Compiler\n(extract · dedupe · invalidate)"]
-    C --> D[("🗄️ SQLite FTS5 + Vectors\n(or Postgres + pgvector)")]
-    D --> E["🔍 Hybrid Retriever\nVector + BM25 + 1–2 Hop Graph"]
-    E --> F["⚖️ RRF Fusion + Privacy Filter\n(deterministic token budget)"]
-    F --> G["📦 ContextBundle\nsystem_context · citations · SHA-256"]
-    G --> H["🤖 Local or Cloud LLM\n+ 5 Memory / MCP Tools"]
-    H -->|"new reply / tool writes"| B
+    A["💬 Chat Turn / Chunks"] --> B["📝 Append-Only Episodes\n(auto PII · financial · secret tags)"]
+    B --> C["📋 compile_jobs Queue\n(async background worker)"]
+    C --> D["⚙️ Memory Compiler\n(extract · entity resolve · ADD/CONFIRM/INVALIDATE)"]
+    D --> E[("🗄️ Storage Backend (MemoryStore Trait)\nBundled SQLite + FTS5  OR  Postgres + pgvector")]
+    B --> E
+    E --> F["🔍 Hybrid Retriever\nVector Cosine + FTS5/FTS + 1–2 Hop Graph"]
+    F --> G["⚖️ RRF Fusion + Privacy Filter\n(local_only exclusion · redaction · token budget)"]
+    G --> H["📦 ContextBundle\nsystem_context · citations · SHA-256 hash"]
+    H --> I["🤖 Local or Cloud LLM\n+ 5 Memory / MCP Tools"]
+    H --> J["📜 context_snapshots\n(audit trail)"]
+    I -->|"new reply / tool writes"| B
 ```
 
+### Data Model (7 Tables)
+
+| Table | Role |
+| :--- | :--- |
+| `episodes` | Immutable log of chat messages/events with `session_id`, `role`, `local_only`, `sensitivity` tags, optional embeddings, and FTS index. |
+| `memory_blocks` | Pinned, agent-editable core memory blocks (e.g. `preferences`, `user_profile`) with `char_limit` and `version` tracking. |
+| `entities` | Deduplicated graph nodes (`person`, `project`, `org`, `tech`, `file`, `concept`) matched via exact name, trigram similarity, and vector cosine similarity. |
+| `facts` | Directed bi-temporal graph edges (`source_id` → `relation` → `target_id`) with `fact_text`, `confidence`, `source_trust`, `source_episodes` provenance, `valid_at`/`invalid_at`, and `created_at`/`expired_at`. |
+| `chunks` | Stored document or code chunks (`source_uri`, `chunk_type`, `content`, `metadata`) indexed for hybrid vector + FTS retrieval. |
+| `context_snapshots` | Audit log of assembled context bundles (`bundle_hash`, `token_count`, `system_context`, `citations`, `model_name`, `allow_cloud`). |
+| `compile_jobs` | Background queue driving asynchronous extraction and conflict resolution (Postgres uses `FOR UPDATE SKIP LOCKED`; SQLite uses transactional claim). |
+
 > [!TIP]
-> **No embedding model?** Pass `embedder = None` — `recalldb` runs cleanly in pure **FTS5 + graph traversal** mode with zero external model calls.
+> **No embedding model?** Pass no embedder (`None` in Rust, or omit `--embed-url` / `--embed-model` in the CLI). `recalldb` works out of the box in pure **FTS5 + graph traversal** mode.
 
 ---
 
-## 🚀 Feature Modes
+## 🎛️ Feature Modes
 
 | Mode | Cargo Features | Best For | Storage |
 | :--- | :--- | :--- | :--- |
 | ![Embedded](https://img.shields.io/badge/Embedded-Default-10B981?style=flat-square) | `default` (`sqlite`) | Desktop apps, CLI tools, single-binary Rust chatbots | Single `.sqlite` file |
-| ![Server](https://img.shields.io/badge/Standalone-Server_+_MCP-7C3AED?style=flat-square) | `server` | Python/TS chatbots, Cursor, Claude Desktop, sidecar use | Single `.sqlite` file |
-| ![Postgres](https://img.shields.io/badge/Cloud-PostgreSQL-4169E1?style=flat-square) | `postgres` | Multi-user hosted web apps & teams | PostgreSQL + `pgvector` |
-| ![Full](https://img.shields.io/badge/Cloud_API-Postgres_+_Server-2563EB?style=flat-square) | `postgres,server` | Scalable REST/MCP microservice | PostgreSQL + `pgvector` |
+| ![Server](https://img.shields.io/badge/Standalone-Server_+_UI_+_MCP-7C3AED?style=flat-square) | `server` | Sidecar REST API, browser dashboard, MCP clients, non-Rust apps | Single `.sqlite` file |
+| ![Postgres](https://img.shields.io/badge/Cloud-PostgreSQL-4169E1?style=flat-square) | `postgres` | Multi-user hosted Rust web backends | PostgreSQL + `pgvector` + `pg_trgm` |
+| ![Full](https://img.shields.io/badge/Cloud_API-Postgres_+_Server-2563EB?style=flat-square) | `postgres,server` | Multi-user REST API + Explorer + MCP service | PostgreSQL + `pgvector` + `pg_trgm` |
+
+---
+
+## 🚀 Setup & How to Run
+
+### Option 1 — Prebuilt Binary (Fastest, No Rust Needed)
+
+Download the archive for your OS from **GitHub Releases**:
+- Windows: `recalldb-windows-x86_64.zip` (`recalldb.exe`)
+- Linux: `recalldb-linux-x86_64.tar.gz` (`recalldb`)
+- macOS (Apple Silicon): `recalldb-macos-arm64.tar.gz` (`recalldb`)
+
+Extract it and start the server:
+
+```powershell
+# Windows (PowerShell)
+.\recalldb.exe serve --db .\recalldb.sqlite --bind 127.0.0.1:8765
+```
+
+```bash
+# Linux / macOS
+./recalldb serve --db ./recalldb.sqlite --bind 127.0.0.1:8765
+```
+
+This automatically creates `./recalldb.sqlite`, runs the embedded schema migrations, starts the REST API, and serves the Memory Explorer dashboard. Press `Ctrl+C` to stop cleanly.
+
+### Option 2 — Build From Source
+
+Requires Rust (`cargo` / `rustc` with `stable` toolchain):
+
+```powershell
+git clone <repo-url>
+cd recalldb
+cargo build --release --features server
+.\target\release\recalldb.exe serve --db .\recalldb.sqlite --bind 127.0.0.1:8765
+```
+
+### Option 3 — Connect a Local LLM & Embedder (Automatic Graph Extraction)
+
+Pass any OpenAI-compatible HTTP endpoint (Ollama, `llama-server`, LM Studio, vLLM, OpenAI, Groq, etc.):
+
+```powershell
+.\recalldb.exe serve `
+  --db .\recalldb.sqlite `
+  --bind 127.0.0.1:8765 `
+  --api-key "my-secret" `
+  --llm-url "http://127.0.0.1:8080/v1" `
+  --llm-model "local-model" `
+  --embed-url "http://127.0.0.1:11434/v1" `
+  --embed-model "nomic-embed-text"
+```
+
+> [!NOTE]
+> When `--llm-url` / `--llm-model` are on `localhost` or `127.0.0.1`, `recalldb` treats the provider as local so `local_only` compile jobs can run safely on-device.
+
+### Option 4 — Docker
+
+**Embedded SQLite container:**
+
+```bash
+docker build -t recalldb .
+docker run -p 8765:8765 -v recalldb_data:/data recalldb
+```
+
+**PostgreSQL + `pgvector` container** *(requires a Postgres server with `pgvector` and `pg_trgm` enabled, e.g. `pgvector/pgvector:pg16`)*:
+
+```bash
+docker build --build-arg FEATURES="postgres,server" -t recalldb-pg .
+docker run -p 8765:8765 -e DATABASE_URL="postgres://user:pass@host:5432/recalldb" recalldb-pg
+```
+
+---
+
+## 🖥️ Memory Explorer Dashboard
+
+While `recalldb serve` is running, open your browser to:
+
+```text
+http://127.0.0.1:8765/
+```
+
+The dashboard is bundled directly inside the `recalldb` binary with **zero external CDN dependencies** (works completely offline):
+
+- **Top Scope Bar:** Switch `tenant_id`, `user_id`, optional Bearer `API key` (persisted in `localStorage`), toggle **History** (show superseded/expired facts), and click **Refresh**.
+- **Live Stat Cards:** Counts for **Episodes**, **Entities**, **Active Facts**, **Expired Facts**, **Profile Blocks**, **Snapshots**, and **Pending Jobs**.
+- **5 Interactive Tabs:**
+  - **Graph** — interactive canvas knowledge graph (drag to pan, hover a node to inspect connected facts, color-coded by entity type, dashed edges for superseded facts).
+  - **Facts** — search/filter facts, add new facts inline, or click **Forget** to soft-invalidate while keeping history.
+  - **Episodes** — chronological session log with role pills, `local_only` and sensitivity tags, filter box, and inline **Log Episode** form (with optional **Compile** checkbox).
+  - **Profile** — view, edit, and create pinned core memory blocks (`memory_blocks`).
+  - **Test Context Search** — run a live `POST /v1/context` query and preview the exact `system_context`, token count, SHA-256 `bundle_hash`, and citation count.
+
+---
+
+## 📡 REST API Reference
+
+When `--api-key` (or `RECALLDB_API_KEY`) is configured, include `Authorization: Bearer <key>` on all `/v1/*` requests.
+
+| Method | Endpoint | Description |
+| :---: | :--- | :--- |
+| `GET` | `/` | Built-in **Memory Explorer** web UI |
+| `GET` | `/health` | Health check & version |
+| `GET` | `/v1/stats?tenant_id=...&user_id=...` | Memory counts (`episodes`, `entities`, `active_facts`, `expired_facts`, `memory_blocks`, `chunks`, `snapshots`, `pending_jobs`) |
+| `GET` | `/v1/episodes?tenant_id=...&user_id=...&session_id=...&limit=200` | List episodes (optional `session_id` filter, max `limit` 500) |
+| `POST` | `/v1/episodes` | Log a message/event (`enqueue_compile: true` queues background compilation) |
+| `POST` | `/v1/context` | Build deterministic, privacy-filtered, token-bounded `ContextBundle` |
+| `GET` | `/v1/graph?tenant_id=...&user_id=...&entity=...&depth=2&include_history=false` | Traverse connected graph edges around an entity (depth 1–4) |
+| `GET` | `/v1/entities?tenant_id=...&user_id=...&limit=200` | List graph entities (max `limit` 500) |
+| `GET` | `/v1/facts?tenant_id=...&user_id=...&include_history=false&limit=200` | List facts (max `limit` 500) |
+| `POST` | `/v1/facts` | Explicitly store a fact in the memory graph |
+| `DELETE` | `/v1/facts/{id}?tenant_id=...&user_id=...` | Soft-invalidate a fact (preserves bi-temporal history) |
+| `GET` | `/v1/profile?tenant_id=...&user_id=...&allow_cloud=false` | List pinned core memory blocks |
+| `PUT` | `/v1/profile` | Upsert a core memory block |
+| `POST` | `/v1/chunks` | Store a pre-split document or code chunk |
+| `DELETE` | `/v1/users/{tenant_id}/{user_id}` | Permanently delete all data for a user |
+
+<details>
+<summary><strong>🧪 Quick PowerShell &amp; <code>curl</code> examples</strong></summary>
+
+<br/>
+
+**PowerShell:**
+```powershell
+# Save a fact
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/v1/facts `
+  -ContentType "application/json" `
+  -Body '{"tenant_id":"local","user_id":"me","source":"User","relation":"prefers","target":"Rust","fact_text":"User prefers concise Rust examples."}'
+
+# Query assembled context
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/v1/context `
+  -ContentType "application/json" `
+  -Body '{"tenant_id":"local","user_id":"me","query":"What language does the user prefer?","token_budget":800}'
+
+# Check memory stats
+Invoke-RestMethod "http://127.0.0.1:8765/v1/stats?tenant_id=local&user_id=me"
+```
+
+**curl:**
+```bash
+curl -X POST http://127.0.0.1:8765/v1/context \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer my-secret" \
+  -d '{
+    "tenant_id": "local",
+    "user_id": "me",
+    "session_id": "session_2",
+    "query": "What language does the user prefer?",
+    "token_budget": 1000,
+    "target_is_cloud": false
+  }'
+```
+
+</details>
 
 ---
 
 ## 🔌 Integrate Into Your Chatbot
 
-Every integration uses the same **3-call turn lifecycle**:
+Every integration follows the same **3-call turn lifecycle**:
 
-| Step | When | Call | What Happens |
+| Step | When | Call | Effect |
 | :---: | :--- | :--- | :--- |
-| **1** | **Before LLM** | `log_episode` + `build_context` | Logs user turn, retrieves cross-session memory, returns token-bounded prompt + citations |
-| **2** | **LLM Call** | *(your model call)* | Injects `bundle.system_context` into system prompt + optional `memory.tool_schemas()` |
-| **3** | **After LLM** | `log_episode` + `enqueue_compile` | Logs reply & queues async graph extraction — **zero added chat latency** |
+| **1** | **Before LLM** | `log_episode` + `build_context` | Logs user turn and builds a token-bounded prompt block + citations |
+| **2** | **LLM Call** | *(your model call)* | Injects `bundle.system_context` into system prompt (+ optional `memory.tool_schemas()`) |
+| **3** | **After LLM** | `log_episode` + `enqueue_compile` | Saves reply & queues async extraction — zero added chat latency |
 
 ### 1️⃣ Async Rust Chatbot (`tokio` / `axum` / `actix`)
 
@@ -129,11 +299,11 @@ use recalldb::{
 use std::sync::Arc;
 use std::time::Duration;
 
-// Open embedded SQLite DB (migrations run automatically!)
+// Open embedded SQLite (migrations run automatically)
 let embedder = Some(Arc::new(OpenAiCompatClient::ollama("nomic-embed-text")) as Arc<_>);
 let memory = MemoryEngine::open_sqlite("./data/recalldb.sqlite", EngineConfig::default(), embedder).await?;
 
-// Spawn background graph compiler (any OpenAI-compatible local or cloud LLM)
+// Spawn background graph compiler
 let llm = Arc::new(OpenAiCompatClient::new("http://127.0.0.1:8080/v1", None, "local-model", true));
 let _worker = memory.spawn_compiler_worker(llm.clone(), Some(llm), Duration::from_secs(2));
 
@@ -145,12 +315,12 @@ let user_ep = memory
 
 let mut req = ContextRequest::new(scope.clone(), user_message, 1200);
 req.session_id = Some(session_id.to_string());
-req.target_is_cloud = is_cloud; // auto-hides `local_only` context from cloud LLMs
+req.target_is_cloud = is_cloud; // excludes `local_only` records from cloud LLMs
 let bundle = memory.build_context(req).await?;
 
-// Inject `bundle.system_context` into your LLM system prompt...
-// Execute tool calls with:
-// memory.run_tool(&scope, is_cloud, !is_cloud, tool_name, tool_args).await?;
+// Pass `bundle.system_context` in your system prompt and `memory.tool_schemas()` if tool-capable.
+// Execute any returned tool call with:
+// let out = memory.run_tool(&scope, is_cloud, !is_cloud, tool_name, tool_args).await?;
 
 let bot_ep = memory
     .log_episode(NewEpisode::assistant(scope.clone(), session_id, assistant_reply).with_local_only(!is_cloud))
@@ -165,7 +335,7 @@ memory
 
 <br/>
 
-Keep one `Arc<tokio::runtime::Runtime>` on your app state so the UI thread never blocks on background compilation:
+Keep one `Arc<tokio::runtime::Runtime>` on your app state so the UI thread never blocks on background work:
 
 ```rust
 let rt = Arc::new(tokio::runtime::Runtime::new()?);
@@ -174,7 +344,7 @@ let memory = rt.block_on(MemoryEngine::open_sqlite("./recalldb.sqlite", EngineCo
 // Before sending a message
 let bundle = rt.block_on(memory.build_context(req))?;
 
-// After receiving the reply (non-blocking background write + enqueue)
+// After receiving the reply (non-blocking)
 let mem = memory.clone();
 rt.spawn(async move {
     if let Ok(bot_ep) = mem.log_episode(NewEpisode::assistant(scope.clone(), &sid, &reply)).await {
@@ -190,73 +360,15 @@ rt.spawn(async move {
 
 <br/>
 
-Run `recalldb serve` as a local sidecar and call the REST API over `http://127.0.0.1:8765` — zero Rust code required in your app.
+Run `recalldb serve` as a sidecar process and call `/v1/episodes`, `/v1/context`, `/v1/facts`, `/v1/graph`, and `/v1/profile` over HTTP.
 
 </details>
 
 ---
 
-## 🌐 Standalone Service
+## 🔌 MCP Server
 
-Build a single self-contained binary:
-
-```powershell
-cargo build --release --features server
-```
-
-> [!NOTE]
-> Prebuilt **Windows**, **Linux**, and **macOS** binaries are generated automatically on every `v*` GitHub Release tag.
-
-### 📡 HTTP REST API (`recalldb serve`)
-
-```powershell
-./target/release/recalldb serve `
-  --db ./recalldb.sqlite `
-  --bind 127.0.0.1:8765 `
-  --api-key "your-secret-key" `
-  --llm-url "http://127.0.0.1:8080/v1" `
-  --llm-model "local-model" `
-  --embed-url "http://127.0.0.1:11434/v1" `
-  --embed-model "nomic-embed-text"
-```
-
-| Method | Endpoint | Description |
-| :---: | :--- | :--- |
-| `GET` | `/health` | Health check & crate version |
-| `POST` | `/v1/episodes` | Log message/event (`enqueue_compile: true` queues extraction) |
-| `POST` | `/v1/context` | Deterministic token-bounded cross-session context + citations |
-| `GET` | `/v1/graph?tenant_id=...&user_id=...&entity=...&depth=2` | Traverse connected graph edges (`include_history=true` for old facts) |
-| `POST` | `/v1/facts` | Explicitly store a fact in the memory graph |
-| `DELETE` | `/v1/facts/{id}?tenant_id=...&user_id=...` | Soft-invalidate a fact (preserves bi-temporal history) |
-| `GET` | `/v1/profile?tenant_id=...&user_id=...` | List pinned core memory blocks |
-| `PUT` | `/v1/profile` | Upsert a core memory block |
-| `POST` | `/v1/chunks` | Ingest a document or code chunk |
-| `DELETE` | `/v1/users/{tenant_id}/{user_id}` | Permanently erase all user data (**GDPR**) |
-
-<details>
-<summary><strong>🧪 Example <code>curl</code> request</strong></summary>
-
-<br/>
-
-```bash
-curl -X POST http://127.0.0.1:8765/v1/context \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer your-secret-key" \
-  -d '{
-    "tenant_id": "default",
-    "user_id": "user_1",
-    "session_id": "session_2",
-    "query": "What database does my project use?",
-    "token_budget": 1000,
-    "target_is_cloud": false
-  }'
-```
-
-</details>
-
-### 🔌 Stdio MCP Server (`recalldb mcp`)
-
-Plug `recalldb` directly into **Claude Desktop**, **Cursor**, or any MCP-compatible client:
+`recalldb mcp` implements a **stdio JSON-RPC 2.0 MCP server** (protocol `2024-11-05`) exposing the exact 5 tools from `recalldb::tools`:
 
 ```json
 {
@@ -269,25 +381,63 @@ Plug `recalldb` directly into **Claude Desktop**, **Cursor**, or any MCP-compati
 }
 ```
 
-> **Exposed MCP Tools:** `memory_search` · `graph_neighbors` · `memory_remember` · `memory_forget` · `profile_update`
+| Tool | Purpose |
+| :--- | :--- |
+| `memory_search` | Hybrid search over facts, past sessions, and ingested chunks (`include_history`, `token_budget`) |
+| `graph_neighbors` | Traverse 1–3 hops around an entity name (`depth`, `include_history`) |
+| `memory_remember` | Immediately store an explicit fact in the memory graph |
+| `memory_forget` | Soft-invalidate a fact by UUID |
+| `profile_update` | Replace text inside (or create) a pinned core memory block |
 
 ---
 
-## 🐳 Docker & Postgres
+## ⚙️ Configuration
 
-**Embedded SQLite container:**
+### CLI Flags & Environment Variables (`recalldb serve` / `recalldb mcp`)
 
-```bash
-docker build -t recalldb .
-docker run -p 8765:8765 -v recalldb_data:/data recalldb
-```
+| Flag | Env Var | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--db` | `RECALLDB_PATH` | `./recalldb.sqlite` | SQLite database file path |
+| `--database-url` | `DATABASE_URL` | *(none)* | PostgreSQL connection URL (when built with `postgres` feature) |
+| `--bind` | `RECALLDB_BIND` | `127.0.0.1:8765` | TCP bind address for `serve` |
+| `--api-key` | `RECALLDB_API_KEY` | *(none)* | Optional Bearer token required on `/v1/*` routes |
+| `--tenant` | `RECALLDB_TENANT` | `local` | Default `tenant_id` for `mcp` |
+| `--user` | `RECALLDB_USER` | `default_user` | Default `user_id` for `mcp` |
+| `--allow-cloud` | — | `false` | Use cloud-safe read scope in `mcp` (hides `local_only` records) |
+| `--llm-url` | `RECALLDB_LLM_URL` | *(none)* | OpenAI-compatible chat base URL for background compiler |
+| `--llm-model` | `RECALLDB_LLM_MODEL` | *(none)* | Compiler model name |
+| `--llm-key` | `RECALLDB_LLM_KEY` | *(none)* | Compiler API key (optional) |
+| `--embed-url` | `RECALLDB_EMBED_URL` | *(none)* | OpenAI-compatible embeddings base URL |
+| `--embed-model` | `RECALLDB_EMBED_MODEL` | *(none)* | Pinned embedding model name |
+| `--embed-key` | `RECALLDB_EMBED_KEY` | *(none)* | Embeddings API key (optional) |
 
-**Multi-user PostgreSQL + `pgvector` container:**
+### Embedded Library Defaults (`EngineConfig::default()`)
 
-```bash
-docker build --build-arg FEATURES="postgres,server" -t recalldb-pg .
-docker run -p 8765:8765 -e DATABASE_URL="postgres://user:pass@host:5432/recalldb" recalldb-pg
-```
+- `rrf_k = 60.0` · `candidate_limit = 20` · `graph_depth = 2`
+- `max_facts_in_bundle = 20` · `max_episodes_in_bundle = 6` · `max_chunks_in_bundle = 6`
+- `entity_trgm_threshold = 0.72` · `entity_vec_threshold = 0.88`
+- `auto_tag_sensitivity = true` · `save_snapshots = true` · `max_compile_attempts = 3`
+- `cloud_blocked_labels = ["secret", "financial"]`
+
+---
+
+## 🔒 Privacy & Security Notes
+
+- Every read and write requires a `MemoryScope { tenant_id, user_id }`.
+- Automatic local regex detection tags `pii` (emails, SSNs, phone numbers), `financial` (card numbers), and `secret` (common API key prefixes), and redacts denied labels inline when building cloud context bundles.
+- `local_only` records are excluded from context bundles sent to cloud models and from cloud compiler/embedder providers.
+- `DELETE /v1/users/{tenant_id}/{user_id}` permanently deletes all rows for that user across all 7 tables in a single transaction.
+
+---
+
+## 📌 Current Scope & Limitations
+
+- **SQLite vector search** uses an exact pure-Rust cosine scan over packed `f32` blobs (fast for personal/small-team graphs; use the `postgres` + `pgvector` HNSW backend for very large datasets).
+- **Document & code chunking** is caller-side — `ingest_chunk` / `POST /v1/chunks` store chunks you split beforehand.
+- **Compiler & embedder client** (`OpenAiCompatClient`) expects OpenAI-compatible `/v1/chat/completions` and `/v1/embeddings` endpoints; custom providers can implement the `LlmProvider` / `EmbedProvider` traits in Rust.
+- **MCP transport** currently implements `stdio` (JSON-RPC 2.0).
+- **CORS** in `recalldb serve` defaults to permissive (intended for localhost use); place behind a reverse proxy or tighten CORS before public internet exposure.
+- **PostgreSQL backend** compiles cleanly in CI; live database tests currently run against bundled SQLite (`tests/sqlite_e2e.rs`).
 
 ---
 
@@ -297,11 +447,13 @@ docker run -p 8765:8765 -e DATABASE_URL="postgres://user:pass@host:5432/recalldb
 # Run default SQLite unit + live E2E tests
 cargo test --all-targets
 
-# Verify standalone server & PostgreSQL feature builds
+# Check standalone server + Memory Explorer UI (SQLite)
 cargo check --features server --all-targets
+
+# Check optional PostgreSQL + pgvector backend
 cargo check --no-default-features --features postgres,server --all-targets
 
-# Run the runnable example
+# Run runnable example
 cargo run --example chatbot_integration
 ```
 

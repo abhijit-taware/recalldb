@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>recalldb — Memory Explorer</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --surface: #121722;
+    --surface-2: #19202f;
+    --border: #253047;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --accent: #7c5cff;
+    --accent-2: #2dd4bf;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --ok: #10b981;
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 22px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 16px;
+  }
+  .brand h1 { margin: 0; font-size: 17px; letter-spacing: -0.02em; }
+  .brand span { font-size: 12px; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input, select, textarea {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-size: 13px;
+    outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  button {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #222c40; border-color: #3a4a6b; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #6b49f0; }
+  button.danger { color: #fca5a5; border-color: #5b2121; background: #2a1215; }
+  button.danger:hover { background: #3f181c; }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 22px 48px; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .stat .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .tabs {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+  }
+  .tab {
+    background: transparent; border: 1px solid transparent;
+    color: var(--muted); padding: 7px 14px; border-radius: 8px;
+  }
+  .tab.active { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .card h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .row input.grow { flex: 1; min-width: 160px; }
+  .graph-wrap {
+    position: relative;
+    background: radial-gradient(circle at 50% 40%, #151c2c 0%, #0b0e14 80%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    height: 480px;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .node-info {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(18, 23, 34, 0.94);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    max-width: 280px;
+    display: none;
+  }
+  .legend {
+    position: absolute; left: 12px; bottom: 12px;
+    background: rgba(18, 23, 34, 0.85);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    display: flex; gap: 10px; flex-wrap: wrap;
+  }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr.expired { opacity: 0.55; }
+  .pill {
+    display: inline-block; padding: 2px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border);
+    margin-right: 4px;
+  }
+  .pill.user { color: #93c5fd; border-color: #1e3a5f; background: #102033; }
+  .pill.assistant { color: #6ee7b7; border-color: #134e4a; background: #0c2623; }
+  .pill.rel { color: #c4b5fd; border-color: #3b2d6b; background: #1d1636; font-family: var(--mono); }
+  .pill.local { color: #fcd34d; border-color: #5c4310; background: #261b06; }
+  .pill.sens { color: #fca5a5; border-color: #5b2121; background: #2a1215; }
+  .pill.old { color: #94a3b8; }
+  pre {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12px; white-space: pre-wrap;
+    margin: 8px 0 0;
+  }
+  .empty { color: var(--muted); font-size: 13px; padding: 22px; text-align: center; }
+  .toast {
+    position: fixed; right: 18px; bottom: 18px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 9px 14px; border-radius: 8px; font-size: 13px;
+    display: none; z-index: 50;
+  }
+  .toast.err { border-color: var(--danger); color: #fecaca; }
+  .toast.ok { border-color: var(--ok); color: #a7f3d0; }
+  .grid-blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">R</div>
+    <div>
+      <h1>recalldb Explorer</h1>
+      <span id="status-text">Ready</span>
+    </div>
+  </div>
+  <div class="controls">
+    <input id="tenant" value="local" placeholder="tenant_id" title="Tenant ID" style="width:110px" />
+    <input id="user" value="me" placeholder="user_id" title="User ID" style="width:110px" />
+    <input id="apikey" type="password" placeholder="API key (optional)" style="width:140px" />
+    <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;">
+      <input type="checkbox" id="showHistory" onchange="refreshAll()" /> History
+    </label>
+    <button class="primary" onclick="refreshAll()">Refresh</button>
+  </div>
+</header>
+
+<main>
+  <section class="stats" id="stats-grid"></section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="graph" onclick="switchTab('graph')">Graph</button>
+    <button class="tab" data-tab="facts" onclick="switchTab('facts')">Facts</button>
+    <button class="tab" data-tab="episodes" onclick="switchTab('episodes')">Episodes</button>
+    <button class="tab" data-tab="profile" onclick="switchTab('profile')">Profile</button>
+    <button class="tab" data-tab="search" onclick="switchTab('search')">Test Context Search</button>
+  </nav>
+
+  <!-- GRAPH -->
+  <section id="tab-graph" class="panel active">
+    <div class="graph-wrap">
+      <canvas id="graph-canvas"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:#7c5cff"></i>project / concept</span>
+        <span><i class="dot" style="background:#2dd4bf"></i>tech / tool</span>
+        <span><i class="dot" style="background:#f59e0b"></i>person / org</span>
+        <span>— active &nbsp; ╌ superseded</span>
+      </div>
+      <div class="node-info" id="node-info"></div>
+    </div>
+  </section>
+
+  <!-- FACTS -->
+  <section id="tab-facts" class="panel">
+    <div class="card">
+      <h3>Add Fact</h3>
+      <div class="row">
+        <input id="f-src" placeholder="Source (e.g. User)" style="width:130px" />
+        <input id="f-rel" placeholder="Relation (e.g. prefers)" style="width:140px" />
+        <input id="f-tgt" placeholder="Target (e.g. Rust)" style="width:130px" />
+        <input id="f-txt" class="grow" placeholder="Standalone sentence describing the fact..." />
+        <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="f-local" /> Local-only</label>
+        <button class="primary" onclick="addFact()">Save Fact</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <h3 style="margin:0;flex:1">Facts</h3>
+        <input id="f-filter" placeholder="Filter facts..." oninput="renderFacts()" style="width:220px" />
+      </div>
+      <div id="facts-wrap"></div>
+    </div>
+  </section>
+
+  <!-- EPISODES -->
+  <section id="tab-episodes" class="panel">
+    <div class="card">
+      <h3>Log Episode</h3>
+      <div class="row">
+        <input id="e-session" value="session_1" placeholder="session_id" style="width:130px" />
+        <select id="e-role">
+          <option value="user">user</option>
+          <option value="assistant">assistant</option>
+          <option value="system">system</option>
+          <option value="tool">tool</option>
+        </select>
+        <input id="e-content" class="grow" placeholder="Message content..." />
+        <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="e-local" /> Local-only</label>
+        <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="e-compile" checked /> Compile</label>
+        <button class="primary" onclick="addEpisode()">Log</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <h3 style="margin:0;flex:1">Episodes</h3>
+        <input id="e-filter" placeholder="Filter by session or text..." oninput="renderEpisodes()" style="width:240px" />
+      </div>
+      <div id="episodes-wrap"></div>
+    </div>
+  </section>
+
+  <!-- PROFILE -->
+  <section id="tab-profile" class="panel">
+    <div class="card">
+      <h3>Add / Update Core Memory Block</h3>
+      <div class="row">
+        <input id="p-label" placeholder="Label (e.g. preferences)" style="width:180px" />
+        <input id="p-value" class="grow" placeholder="Block content..." />
+        <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="p-local" /> Local-only</label>
+        <button class="primary" onclick="saveProfile()">Save Block</button>
+      </div>
+    </div>
+    <div class="grid-blocks" id="profile-wrap"></div>
+  </section>
+
+  <!-- SEARCH CONTEXT -->
+  <section id="tab-search" class="panel">
+    <div class="card">
+      <h3>Simulate Context Bundle (POST /v1/context)</h3>
+      <div class="row">
+        <input id="q-text" class="grow" placeholder="Ask a question to preview what your LLM would receive..." />
+        <input id="q-budget" type="number" value="1000" style="width:100px" title="Token budget" />
+        <label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="q-cloud" /> Cloud LLM</label>
+        <button class="primary" onclick="runContextSearch()">Build Context</button>
+      </div>
+      <div id="search-result"></div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let state = { stats: null, entities: [], facts: [], episodes: [], blocks: [] };
+let graphSim = { nodes: [], edges: [], ox: 0, oy: 0, scale: 1, drag: null, hover: null };
+
+// Restore saved scope inputs
+['tenant','user','apikey'].forEach(k => {
+  const v = localStorage.getItem('recalldb_' + k);
+  if (v !== null) $(k).value = v;
+  $(k).addEventListener('change', () => localStorage.setItem('recalldb_' + k, $(k).value));
+});
+
+function scope() {
+  return { tenant_id: $('tenant').value.trim() || 'local', user_id: $('user').value.trim() || 'me' };
+}
+
+function toast(msg, kind = 'ok') {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'toast ' + kind;
+  el.style.display = 'block';
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => el.style.display = 'none', 2800);
+}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  const key = $('apikey').value.trim();
+  if (key) headers['Authorization'] = 'Bearer ' + key;
+  const res = await fetch(path, { ...opts, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+function qs(extra = {}) {
+  return new URLSearchParams({ ...scope(), ...extra }).toString();
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  if (name === 'graph') requestAnimationFrame(() => { resizeCanvas(); drawGraph(); });
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function refreshAll() {
+  try {
+    $('status-text').textContent = 'Syncing...';
+    const hist = $('showHistory').checked ? 'true' : 'false';
+    const [stats, entities, facts, episodes, profile] = await Promise.all([
+      api('/v1/stats?' + qs()),
+      api('/v1/entities?' + qs({ limit: 300 })),
+      api('/v1/facts?' + qs({ include_history: hist, limit: 300 })),
+      api('/v1/episodes?' + qs({ limit: 200 })),
+      api('/v1/profile?' + qs()),
+    ]);
+    state = {
+      stats,
+      entities: entities.entities || [],
+      facts: facts.facts || [],
+      episodes: episodes.episodes || [],
+      blocks: profile.blocks || [],
+    };
+    renderStats();
+    renderFacts();
+    renderEpisodes();
+    renderProfile();
+    buildGraph();
+    $('status-text').textContent = `${scope().tenant_id} / ${scope().user_id} · Updated ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    $('status-text').textContent = 'Error';
+    toast(e.message, 'err');
+  }
+}
+
+function renderStats() {
+  const s = state.stats || {};
+  const cards = [
+    ['Episodes', s.episodes ?? 0, '#60a5fa'],
+    ['Entities', s.entities ?? 0, '#2dd4bf'],
+    ['Active Facts', s.active_facts ?? 0, '#a78bfa'],
+    ['Expired Facts', s.expired_facts ?? 0, '#94a3b8'],
+    ['Profile Blocks', s.memory_blocks ?? 0, '#fbbf24'],
+    ['Snapshots', s.snapshots ?? 0, '#34d399'],
+    ['Pending Jobs', s.pending_jobs ?? 0, '#f87171'],
+  ];
+  $('stats-grid').innerHTML = cards.map(([l, v, c]) =>
+    `<div class="stat"><div class="label">${l}</div><div class="val" style="color:${c}">${v}</div></div>`
+  ).join('');
+}
+
+function renderFacts() {
+  const q = ($('f-filter').value || '').toLowerCase();
+  const rows = state.facts.filter(f =>
+    !q || [f.source_name, f.relation, f.target_name, f.fact_text].join(' ').toLowerCase().includes(q)
+  );
+  if (!rows.length) { $('facts-wrap').innerHTML = '<div class="empty">No facts saved yet.</div>'; return; }
+  $('facts-wrap').innerHTML = `<table>
+    <thead><tr><th>Edge</th><th>Fact</th><th>Meta</th><th>Action</th></tr></thead>
+    <tbody>${rows.map(f => {
+      const exp = Boolean(f.expired_at);
+      return `<tr class="${exp ? 'expired' : ''}">
+        <td style="white-space:nowrap"><strong>${esc(f.source_name || '?')}</strong> <span class="pill rel">${esc(f.relation)}</span> <strong>${esc(f.target_name || '?')}</strong></td>
+        <td>${esc(f.fact_text)}${exp ? ` <span class="pill old">expired ${esc(f.expired_at.slice(0,10))}</span>` : ''}</td>
+        <td class="mono">conf ${Number(f.confidence).toFixed(2)}${f.local_only ? ' <span class="pill local">local</span>' : ''}${(f.sensitivity||[]).map(t=>` <span class="pill sens">${esc(t)}</span>`).join('')}</td>
+        <td>${exp ? '—' : `<button class="danger" onclick="forgetFact('${f.id}')">Forget</button>`}</td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+function renderEpisodes() {
+  const q = ($('e-filter').value || '').toLowerCase();
+  const rows = state.episodes.filter(e =>
+    !q || [e.session_id, e.role, e.content].join(' ').toLowerCase().includes(q)
+  );
+  if (!rows.length) { $('episodes-wrap').innerHTML = '<div class="empty">No episodes logged yet.</div>'; return; }
+  $('episodes-wrap').innerHTML = `<table>
+    <thead><tr><th>Session</th><th>Role</th><th>Content</th><th>Time</th></tr></thead>
+    <tbody>${rows.map(e => `<tr>
+      <td class="mono">${esc(e.session_id)}</td>
+      <td><span class="pill ${esc(e.role)}">${esc(e.role)}</span>${e.local_only ? '<span class="pill local">local</span>' : ''}</td>
+      <td>${esc(e.content)}${(e.sensitivity||[]).map(t=>` <span class="pill sens">${esc(t)}</span>`).join('')}</td>
+      <td class="mono" style="white-space:nowrap">${esc(e.created_at.slice(0,19).replace('T',' '))}</td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+function renderProfile() {
+  if (!state.blocks.length) { $('profile-wrap').innerHTML = '<div class="empty card">No core memory blocks yet.</div>'; return; }
+  $('profile-wrap').innerHTML = state.blocks.map(b => `
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <strong>${esc(b.label)}</strong>
+        <span class="mono">v${b.version}${b.local_only ? ' · local' : ''}</span>
+      </div>
+      <textarea id="blk-${esc(b.label)}" rows="4" style="width:100%;margin-bottom:8px">${esc(b.value)}</textarea>
+      <button onclick="updateBlock('${esc(b.label)}', ${b.local_only})">Save Changes</button>
+    </div>`).join('');
+}
+
+async function addFact() {
+  try {
+    await api('/v1/facts', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...scope(),
+        source: $('f-src').value.trim(),
+        relation: $('f-rel').value.trim(),
+        target: $('f-tgt').value.trim(),
+        fact_text: $('f-txt').value.trim(),
+        local_only: $('f-local').checked,
+      }),
+    });
+    $('f-txt').value = '';
+    toast('Fact saved');
+    refreshAll();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function forgetFact(id) {
+  try {
+    await api('/v1/facts/' + id + '?' + qs(), { method: 'DELETE' });
+    toast('Fact invalidated (history preserved)');
+    refreshAll();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function addEpisode() {
+  try {
+    await api('/v1/episodes', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...scope(),
+        session_id: $('e-session').value.trim() || 'session_1',
+        role: $('e-role').value,
+        content: $('e-content').value.trim(),
+        local_only: $('e-local').checked,
+        enqueue_compile: $('e-compile').checked,
+      }),
+    });
+    $('e-content').value = '';
+    toast('Episode logged');
+    refreshAll();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function saveProfile() {
+  try {
+    await api('/v1/profile', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...scope(),
+        label: $('p-label').value.trim(),
+        value: $('p-value').value.trim(),
+        local_only: $('p-local').checked,
+      }),
+    });
+    $('p-value').value = '';
+    toast('Profile block saved');
+    refreshAll();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function updateBlock(label, localOnly) {
+  try {
+    await api('/v1/profile', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...scope(),
+        label,
+        value: $('blk-' + label).value,
+        local_only: localOnly,
+      }),
+    });
+    toast('Updated ' + label);
+    refreshAll();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function runContextSearch() {
+  try {
+    const res = await api('/v1/context', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...scope(),
+        query: $('q-text').value.trim(),
+        token_budget: Number($('q-budget').value) || 1000,
+        target_is_cloud: $('q-cloud').checked,
+        include_history: $('showHistory').checked,
+      }),
+    });
+    $('search-result').innerHTML = `
+      <div class="mono" style="margin-top:8px">
+        tokens: <strong>${res.token_count}</strong> · hash: <strong>${esc((res.bundle_hash||'').slice(0,16))}</strong> · citations: <strong>${(res.citations||[]).length}</strong>
+      </div>
+      <pre>${esc(res.system_context || '(empty context bundle)')}</pre>`;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// --- Interactive Canvas Knowledge Graph ---
+const canvas = $('graph-canvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, r.width) * dpr;
+  canvas.height = Math.max(1, r.height) * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function nodeColor(type) {
+  const t = (type || '').toLowerCase();
+  if (t.includes('tech') || t.includes('tool') || t.includes('file')) return '#2dd4bf';
+  if (t.includes('person') || t.includes('org')) return '#f59e0b';
+  return '#7c5cff';
+}
+
+function buildGraph() {
+  resizeCanvas();
+  const w = canvas.parentElement.clientWidth || 900;
+  const h = canvas.parentElement.clientHeight || 480;
+  const nMap = new Map();
+  const nodes = state.entities.map((e, i) => {
+    const angle = (i / Math.max(1, state.entities.length)) * Math.PI * 2;
+    const rad = Math.min(w, h) * 0.3;
+    const n = { id: e.id, name: e.name, type: e.entity_type, x: w/2 + Math.cos(angle)*rad, y: h/2 + Math.sin(angle)*rad, vx: 0, vy: 0 };
+    nMap.set(e.id, n);
+    return n;
+  });
+  const edges = state.facts.filter(f => nMap.has(f.source_id) && nMap.has(f.target_id)).map(f => ({
+    src: nMap.get(f.source_id), tgt: nMap.get(f.target_id),
+    rel: f.relation, text: f.fact_text, expired: Boolean(f.expired_at)
+  }));
+
+  // Quick deterministic force relaxation (120 iterations)
+  for (let step = 0; step < 120; step++) {
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        let dx = nodes[j].x - nodes[i].x, dy = nodes[j].y - nodes[i].y;
+        let d2 = dx*dx + dy*dy + 1;
+        let f = 4200 / d2;
+        let fx = dx * f * 0.05, fy = dy * f * 0.05;
+        nodes[i].vx -= fx; nodes[i].vy -= fy;
+        nodes[j].vx += fx; nodes[j].vy += fy;
+      }
+    }
+    for (const e of edges) {
+      let dx = e.tgt.x - e.src.x, dy = e.tgt.y - e.src.y;
+      let dist = Math.hypot(dx, dy) || 1;
+      let pull = (dist - 140) * 0.04;
+      let fx = (dx/dist)*pull, fy = (dy/dist)*pull;
+      e.src.vx += fx; e.src.vy += fy;
+      e.tgt.vx -= fx; e.tgt.vy -= fy;
+    }
+    for (const n of nodes) {
+      n.vx += (w/2 - n.x) * 0.008;
+      n.vy += (h/2 - n.y) * 0.008;
+      n.x += n.vx * 0.6; n.y += n.vy * 0.6;
+      n.vx *= 0.7; n.vy *= 0.7;
+    }
+  }
+  graphSim.nodes = nodes;
+  graphSim.edges = edges;
+  graphSim.ox = 0; graphSim.oy = 0;
+  drawGraph();
+}
+
+function drawGraph() {
+  const w = canvas.parentElement.clientWidth || 900;
+  const h = canvas.parentElement.clientHeight || 480;
+  ctx.clearRect(0, 0, w, h);
+  if (!graphSim.nodes.length) {
+    ctx.fillStyle = '#8b9bb4'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('No entities yet. Add a fact or log a conversation to grow the memory graph.', w/2, h/2);
+    return;
+  }
+  ctx.save();
+  ctx.translate(graphSim.ox, graphSim.oy);
+
+  for (const e of graphSim.edges) {
+    ctx.beginPath();
+    ctx.setLineDash(e.expired ? [5, 5] : []);
+    ctx.strokeStyle = e.expired ? 'rgba(148,163,184,0.35)' : 'rgba(124,92,255,0.55)';
+    ctx.lineWidth = e.expired ? 1.2 : 2;
+    ctx.moveTo(e.src.x, e.src.y);
+    ctx.lineTo(e.tgt.x, e.tgt.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const mx = (e.src.x + e.tgt.x) / 2, my = (e.src.y + e.tgt.y) / 2;
+    ctx.fillStyle = e.expired ? '#64748b' : '#c4b5fd';
+    ctx.font = '11px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(e.rel, mx, my - 5);
+  }
+
+  for (const n of graphSim.nodes) {
+    const col = nodeColor(n.type);
+    const isH = graphSim.hover === n;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, isH ? 18 : 14, 0, Math.PI * 2);
+    ctx.fillStyle = '#121722';
+    ctx.fill();
+    ctx.lineWidth = isH ? 3.5 : 2.5;
+    ctx.strokeStyle = col;
+    ctx.stroke();
+    ctx.fillStyle = '#e6edf7';
+    ctx.font = '600 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(n.name, n.x, n.y + 30);
+  }
+  ctx.restore();
+}
+
+canvas.addEventListener('mousedown', e => { graphSim.drag = { x: e.clientX - graphSim.ox, y: e.clientY - graphSim.oy }; });
+window.addEventListener('mouseup', () => { graphSim.drag = null; });
+canvas.addEventListener('mousemove', e => {
+  if (graphSim.drag) {
+    graphSim.ox = e.clientX - graphSim.drag.x;
+    graphSim.oy = e.clientY - graphSim.drag.y;
+    drawGraph();
+    return;
+  }
+  const r = canvas.getBoundingClientRect();
+  const mx = e.clientX - r.left - graphSim.ox, my = e.clientY - r.top - graphSim.oy;
+  const hit = graphSim.nodes.find(n => Math.hypot(n.x - mx, n.y - my) < 20) || null;
+  if (hit !== graphSim.hover) {
+    graphSim.hover = hit;
+    const info = $('node-info');
+    if (hit) {
+      const connected = graphSim.edges.filter(ed => ed.src === hit || ed.tgt === hit);
+      info.innerHTML = `<strong>${esc(hit.name)}</strong> <span class="pill">${esc(hit.type)}</span><div style="margin-top:6px;color:#cbd5e1">${connected.map(ed => `<div>• ${esc(ed.text)}${ed.expired ? ' (old)' : ''}</div>`).join('') || 'No edges'}</div>`;
+      info.style.display = 'block';
+    } else {
+      info.style.display = 'none';
+    }
+    drawGraph();
+  }
+});
+window.addEventListener('resize', () => { resizeCanvas(); drawGraph(); });
+
+refreshAll();
+</script>
+</body>
+</html>

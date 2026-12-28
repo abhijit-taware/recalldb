@@ -7,7 +7,7 @@
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use recalldb::{
@@ -195,11 +195,14 @@ async fn run_server(
 
     let state = AppState { engine, api_key };
     let app = Router::new()
+        .route("/", get(explorer_ui))
         .route("/health", get(health))
-        .route("/v1/episodes", post(post_episode))
+        .route("/v1/stats", get(get_stats))
+        .route("/v1/episodes", get(list_episodes).post(post_episode))
         .route("/v1/context", post(post_context))
         .route("/v1/graph", get(get_graph))
-        .route("/v1/facts", post(post_fact))
+        .route("/v1/entities", get(list_entities))
+        .route("/v1/facts", get(list_facts).post(post_fact))
         .route("/v1/facts/{id}", delete(delete_fact))
         .route("/v1/profile", get(get_profile).put(put_profile))
         .route("/v1/chunks", post(post_chunk))
@@ -208,6 +211,7 @@ async fn run_server(
         .with_state(state);
 
     eprintln!("recalldb REST server listening on http://{addr}");
+    eprintln!("Memory Explorer UI: http://{addr}/");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
@@ -232,8 +236,80 @@ fn check_auth(state: &AppState, headers: &HeaderMap) -> Result<(), ApiError> {
     }
 }
 
+async fn explorer_ui() -> Html<&'static str> {
+    Html(include_str!("explorer.html"))
+}
+
 async fn health() -> Json<Value> {
     Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    tenant_id: String,
+    user_id: String,
+    #[serde(default)]
+    session_id: Option<String>,
+    #[serde(default)]
+    include_history: bool,
+    #[serde(default = "default_list_limit")]
+    limit: i64,
+}
+
+fn default_list_limit() -> i64 {
+    200
+}
+
+async fn get_stats(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ScopeQuery>,
+) -> Result<Json<Value>, ApiError> {
+    check_auth(&state, &headers)?;
+    let scope = MemoryScope::new(q.tenant_id, q.user_id);
+    let stats = state.engine.store().get_stats(&scope).await?;
+    Ok(Json(serde_json::to_value(stats).map_err(MemError::from)?))
+}
+
+async fn list_episodes(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Value>, ApiError> {
+    check_auth(&state, &headers)?;
+    let scope = MemoryScope::new(q.tenant_id, q.user_id);
+    let episodes = state
+        .engine
+        .store()
+        .list_episodes(&scope, q.session_id.as_deref(), q.limit)
+        .await?;
+    Ok(Json(json!({ "episodes": episodes })))
+}
+
+async fn list_facts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Value>, ApiError> {
+    check_auth(&state, &headers)?;
+    let scope = MemoryScope::new(q.tenant_id, q.user_id);
+    let facts = state
+        .engine
+        .store()
+        .list_facts(&scope, q.include_history, q.limit)
+        .await?;
+    Ok(Json(json!({ "facts": facts })))
+}
+
+async fn list_entities(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Value>, ApiError> {
+    check_auth(&state, &headers)?;
+    let scope = MemoryScope::new(q.tenant_id, q.user_id);
+    let entities = state.engine.store().list_entities(&scope, q.limit).await?;
+    Ok(Json(json!({ "entities": entities })))
 }
 
 #[derive(Deserialize)]

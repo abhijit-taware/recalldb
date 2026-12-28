@@ -2,7 +2,7 @@ use crate::error::{MemError, Result};
 use crate::store::MemoryStore;
 use crate::types::{
     normalize_entity_name, Chunk, Citation, CompileJob, Entity, Episode, Fact, GraphEdge,
-    MemoryBlock, MemoryScope, NewEpisode,
+    MemoryBlock, MemoryScope, MemoryStats, NewEpisode,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -1348,6 +1348,134 @@ impl MemoryStore for SqliteStore {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // Explorer / listing helpers
+    // -----------------------------------------------------------------------
+
+    async fn list_episodes(
+        &self,
+        scope: &MemoryScope,
+        session_id: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<Episode>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, tenant_id, user_id, session_id, agent_id, role, content, local_only,
+                   sensitivity, metadata, created_at
+            FROM episodes
+            WHERE tenant_id = ? AND user_id = ?
+              AND (? IS NULL OR session_id = ?)
+            ORDER BY created_at DESC, id ASC
+            LIMIT ?
+            "#,
+        )
+        .bind(&scope.tenant_id)
+        .bind(&scope.user_id)
+        .bind(session_id)
+        .bind(session_id)
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.iter().map(map_episode).collect()
+    }
+
+    async fn list_facts(
+        &self,
+        scope: &MemoryScope,
+        include_history: bool,
+        limit: i64,
+    ) -> Result<Vec<Fact>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT f.id, f.tenant_id, f.user_id, f.source_id, f.target_id,
+                   se.name AS source_name, te.name AS target_name,
+                   f.relation, f.fact_text, f.confidence, f.source_trust,
+                   f.local_only, f.sensitivity, f.source_episodes,
+                   f.valid_at, f.invalid_at, f.created_at, f.expired_at
+            FROM facts f
+            JOIN entities se ON se.id = f.source_id
+            JOIN entities te ON te.id = f.target_id
+            WHERE f.tenant_id = ? AND f.user_id = ?
+              AND (? = 1 OR f.expired_at IS NULL)
+            ORDER BY f.created_at DESC, f.id ASC
+            LIMIT ?
+            "#,
+        )
+        .bind(&scope.tenant_id)
+        .bind(&scope.user_id)
+        .bind(if include_history { 1i64 } else { 0i64 })
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.iter().map(map_fact).collect()
+    }
+
+    async fn list_entities(&self, scope: &MemoryScope, limit: i64) -> Result<Vec<Entity>> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, tenant_id, user_id, name, normalized_name, entity_type, summary,
+                   local_only, created_at, updated_at
+            FROM entities
+            WHERE tenant_id = ? AND user_id = ?
+            ORDER BY updated_at DESC, name ASC
+            LIMIT ?
+            "#,
+        )
+        .bind(&scope.tenant_id)
+        .bind(&scope.user_id)
+        .bind(limit.clamp(1, 500))
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.iter().map(map_entity).collect()
+    }
+
+    async fn get_stats(&self, scope: &MemoryScope) -> Result<MemoryStats> {
+        let count_i64 = |sql: &'static str| async move {
+            let row = sqlx::query(sql)
+                .bind(&scope.tenant_id)
+                .bind(&scope.user_id)
+                .fetch_one(&self.pool)
+                .await?;
+            Ok::<i64, MemError>(row.get::<i64, _>(0))
+        };
+
+        Ok(MemoryStats {
+            episodes: count_i64(
+                "SELECT COUNT(*) FROM episodes WHERE tenant_id = ? AND user_id = ?",
+            )
+            .await?,
+            entities: count_i64(
+                "SELECT COUNT(*) FROM entities WHERE tenant_id = ? AND user_id = ?",
+            )
+            .await?,
+            active_facts: count_i64(
+                "SELECT COUNT(*) FROM facts WHERE tenant_id = ? AND user_id = ? AND expired_at IS NULL",
+            )
+            .await?,
+            expired_facts: count_i64(
+                "SELECT COUNT(*) FROM facts WHERE tenant_id = ? AND user_id = ? AND expired_at IS NOT NULL",
+            )
+            .await?,
+            memory_blocks: count_i64(
+                "SELECT COUNT(*) FROM memory_blocks WHERE tenant_id = ? AND user_id = ?",
+            )
+            .await?,
+            chunks: count_i64("SELECT COUNT(*) FROM chunks WHERE tenant_id = ? AND user_id = ?")
+                .await?,
+            snapshots: count_i64(
+                "SELECT COUNT(*) FROM context_snapshots WHERE tenant_id = ? AND user_id = ?",
+            )
+            .await?,
+            pending_jobs: count_i64(
+                "SELECT COUNT(*) FROM compile_jobs WHERE tenant_id = ? AND user_id = ? AND status = 'pending'",
+            )
+            .await?,
+        })
     }
 
     // -----------------------------------------------------------------------

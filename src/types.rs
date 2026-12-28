@@ -228,6 +228,18 @@ pub struct CompileJob {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryStats {
+    pub episodes: i64,
+    pub entities: i64,
+    pub active_facts: i64,
+    pub expired_facts: i64,
+    pub memory_blocks: i64,
+    pub chunks: i64,
+    pub snapshots: i64,
+    pub pending_jobs: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompileReport {
     pub job_id: Uuid,
     pub entities_upserted: usize,

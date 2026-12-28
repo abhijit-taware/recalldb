@@ -1,7 +1,7 @@
 use crate::error::Result;
 use crate::types::{
     Chunk, Citation, CompileJob, Entity, Episode, Fact, GraphEdge, MemoryBlock, MemoryScope,
-    NewEpisode,
+    MemoryStats, NewEpisode,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -256,6 +256,29 @@ pub trait MemoryStore: Send + Sync {
     async fn mark_compile_job_done(&self, job_id: Uuid) -> Result<()>;
 
     async fn mark_compile_job_failed(&self, job_id: Uuid, err: &str, retry: bool) -> Result<()>;
+
+    // Explorer / listing helpers
+    async fn list_episodes(
+        &self,
+        scope: &MemoryScope,
+        session_id: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<Episode>>;
+
+    async fn list_facts(
+        &self,
+        scope: &MemoryScope,
+        include_history: bool,
+        limit: i64,
+    ) -> Result<Vec<Fact>>;
+
+    async fn list_entities(
+        &self,
+        scope: &MemoryScope,
+        limit: i64,
+    ) -> Result<Vec<Entity>>;
+
+    async fn get_stats(&self, scope: &MemoryScope) -> Result<MemoryStats>;
 
     // Privacy / erasure
     async fn delete_user_data(&self, scope: &MemoryScope) -> Result<()>;
